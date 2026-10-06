@@ -17,7 +17,10 @@
     "build:linux:deb": "pnpm -C apps/desktop build:linux:deb",
     "build:linux:pacman": "pnpm -C apps/desktop build:linux:pacman",
     "build:linux:flatpak": "pnpm -C apps/desktop build:linux:flatpak",
-    "build:linux:appimage": "pnpm -C apps/desktop build:linux:appimage"
+    "build:linux:appimage": "pnpm -C apps/desktop build:linux:appimage",
+    "mobile:dev": "pnpm -C apps/mobile dev",
+    "mobile:build": "pnpm -C apps/mobile build",
+    "android:apk": "pnpm -C apps/mobile android:build"
   },
   "devDependencies": {
     "@electron-toolkit/eslint-config-prettier": "3.0.0",

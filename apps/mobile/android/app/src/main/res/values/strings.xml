@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">123Pan</string>
+    <string name="title_activity_main">123Pan</string>
+    <string name="package_name">com.ycna.pan123</string>
+    <string name="custom_url_scheme">com.ycna.pan123</string>
+</resources>
