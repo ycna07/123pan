@@ -7,12 +7,15 @@ import type {
   DownloadProgress,
   DownloadTask,
   LoginCredentials,
+  MediaPreloadProgress,
+  MpvDetection,
   QrLoginState,
   ReuseExportResult,
   ShareRecord,
   StorageUsage,
   UploadProgress,
-  UploadTask
+  UploadTask,
+  VideoPlayResult
 } from '@123pan/shared-types'
 
 declare global {
@@ -65,6 +68,11 @@ declare global {
       ): Promise<{ count: number }>
       downloadShared(link: string, fileId: string, name: string): Promise<unknown>
       getDownloadLink(fileId: string): Promise<{ url: string }>
+      playVideo(fileId: string, name: string): Promise<VideoPlayResult>
+      cancelPreload(taskId: string): Promise<boolean>
+      detectMpv(): Promise<MpvDetection>
+      chooseMpvPath(): Promise<string | null>
+      onPreloadProgress(callback: (progress: MediaPreloadProgress) => void): () => void
       downloadFile(fileId: string, name: string, savePath?: string): Promise<unknown>
       copyDownloadLink(fileId: string): Promise<string>
       onDownloadProgress(callback: (progress: DownloadProgress) => void): () => void

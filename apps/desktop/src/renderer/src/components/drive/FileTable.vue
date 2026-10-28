@@ -20,6 +20,7 @@ const emit = defineEmits<{
   selectionChange: [ids: string[]]
   folderChange: [folderId: string | null]
   download: [item: DriveItem]
+  play: [item: DriveItem]
   copyLink: [item: DriveItem]
   paste: [targetFolderId: string]
   clipboardOperation: [op: 'copy' | 'cut', ids: string[]]
@@ -223,6 +224,8 @@ function openItem(item: DriveItem): void {
   if (item.type === 'folder') {
     emit('openFolder', item.id)
     navigateTo(item.id)
+  } else if (item.type === 'video') {
+    emit('play', item)
   } else {
     toast.add({ title: `「${item.name}」预览功能开发中`, icon: 'i-lucide-eye' })
   }
@@ -402,6 +405,13 @@ function buildMenuItems(item: DriveItem): DropdownMenuItem[][] {
       })
     }
   } else {
+    if (item.type === 'video') {
+      actions.push({
+        label: '使用 mpv 播放',
+        icon: 'i-lucide-play',
+        onSelect: () => emit('play', item)
+      })
+    }
     actions.push(
       { label: '下载', icon: 'i-lucide-download', onSelect: () => emit('download', item) },
       { label: '复制直链', icon: 'i-lucide-link', onSelect: () => emit('copyLink', item) }

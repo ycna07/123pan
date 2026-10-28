@@ -4,6 +4,7 @@ import { dirname, join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { initAuth, registerAuthHandlers } from './auth'
 import { registerDriveHandlers } from './drive'
+import { registerPlayerHandlers } from './player'
 import { loadSettings, registerSettingsHandlers } from './settings'
 import icon from '../../resources/icon.png?asset'
 
@@ -21,6 +22,7 @@ if (existsSync(legacyTokenPath) && !existsSync(currentTokenPath)) {
 loadSettings()
 registerAuthHandlers()
 registerDriveHandlers()
+registerPlayerHandlers()
 registerSettingsHandlers()
 
 function createWindow(): void {

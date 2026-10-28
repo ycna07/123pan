@@ -3,7 +3,12 @@ import { join } from 'node:path'
 import { app, dialog, ipcMain } from 'electron'
 import type { AppSettings, AppSettingsState } from '@123pan/shared-types'
 
-const DEFAULTS: AppSettings = { downloadDir: null, askWhereToSave: true, downloadThreads: 4 }
+const DEFAULTS: AppSettings = {
+  downloadDir: null,
+  askWhereToSave: true,
+  downloadThreads: 4,
+  mpvPath: null
+}
 
 const MIN_THREADS = 1
 const MAX_THREADS = 8
@@ -12,6 +17,11 @@ function clampThreads(value: unknown): number {
   const num = Math.round(Number(value))
   if (!Number.isFinite(num)) return DEFAULTS.downloadThreads
   return Math.min(MAX_THREADS, Math.max(MIN_THREADS, num))
+}
+
+/** 空字符串视为“自动检测”，避免把无效值写进设置 */
+function normalizeMpvPath(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null
 }
 
 let settings: AppSettings = { ...DEFAULTS }
@@ -26,7 +36,8 @@ export function loadSettings(): void {
     settings = {
       downloadDir: typeof raw.downloadDir === 'string' ? raw.downloadDir : null,
       askWhereToSave: raw.askWhereToSave !== false,
-      downloadThreads: clampThreads(raw.downloadThreads)
+      downloadThreads: clampThreads(raw.downloadThreads),
+      mpvPath: normalizeMpvPath(raw.mpvPath)
     }
   } catch {
     settings = { ...DEFAULTS }
@@ -45,6 +56,7 @@ export function getSettingsState(): AppSettingsState {
 export function updateSettings(patch: Partial<AppSettings>): AppSettings {
   const next = { ...settings, ...patch }
   next.downloadThreads = clampThreads(next.downloadThreads)
+  if ('mpvPath' in patch) next.mpvPath = normalizeMpvPath(next.mpvPath)
   settings = next
   writeFileSync(settingsPath(), JSON.stringify(settings, null, 2), 'utf-8')
   return { ...settings }
@@ -65,6 +77,16 @@ export function registerSettingsHandlers(): void {
     })
     if (choice.canceled || !choice.filePaths[0]) return null
     updateSettings({ downloadDir: choice.filePaths[0] })
+    return choice.filePaths[0]
+  })
+
+  ipcMain.handle('settings:choose-mpv', async () => {
+    const choice = await dialog.showOpenDialog({
+      title: '选择 mpv 可执行文件',
+      properties: ['openFile']
+    })
+    if (choice.canceled || !choice.filePaths[0]) return null
+    updateSettings({ mpvPath: choice.filePaths[0] })
     return choice.filePaths[0]
   })
 }

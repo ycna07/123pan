@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useToast } from '@nuxt/ui/composables'
-import type { AppSettingsState, DownloadTask, UploadTask } from '@123pan/shared-types'
+import type { AppSettingsState, DownloadTask, MpvDetection, UploadTask } from '@123pan/shared-types'
 import { formatSize } from '@renderer/utils/format'
 
 const toast = useToast()
@@ -9,6 +9,7 @@ const toast = useToast()
 const tasks = ref<DownloadTask[]>([])
 const uploads = ref<UploadTask[]>([])
 const settings = ref<AppSettingsState | null>(null)
+const mpv = ref<MpvDetection | null>(null)
 let removeUpdated: (() => void) | null = null
 let removeUploadUpdated: (() => void) | null = null
 
@@ -95,6 +96,29 @@ async function updateThreads(value: string | number): Promise<void> {
   await window.api.updateSettings({ downloadThreads: threads })
 }
 
+async function refreshMpv(): Promise<void> {
+  try {
+    mpv.value = await window.api.detectMpv()
+  } catch {
+    mpv.value = { path: null, available: false, source: null }
+  }
+}
+
+async function chooseMpv(): Promise<void> {
+  const path = await window.api.chooseMpvPath()
+  if (!path) return
+  if (settings.value) settings.value = { ...settings.value, mpvPath: path }
+  await refreshMpv()
+  toast.add({ title: 'mpv 路径已更新', description: path, icon: 'i-lucide-clapperboard' })
+}
+
+async function resetMpv(): Promise<void> {
+  if (settings.value) settings.value = { ...settings.value, mpvPath: null }
+  await window.api.updateSettings({ mpvPath: null })
+  await refreshMpv()
+  toast.add({ title: '已切换为自动检测 mpv', icon: 'i-lucide-search' })
+}
+
 onMounted(async () => {
   removeUpdated = window.api.onDownloadUpdated((task) => {
     const index = tasks.value.findIndex((t) => t.id === task.id)
@@ -109,6 +133,7 @@ onMounted(async () => {
   tasks.value = await window.api.downloadsList()
   uploads.value = await window.api.uploadsList()
   settings.value = await window.api.getSettings()
+  void refreshMpv()
 })
 
 onBeforeUnmount(() => {
@@ -170,6 +195,56 @@ onBeforeUnmount(() => {
       <div v-else class="flex items-center gap-2 text-sm text-muted">
         <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
         加载设置中…
+      </div>
+    </UCard>
+
+    <UCard>
+      <template #header>
+        <div class="flex items-center gap-2">
+          <UIcon name="i-lucide-clapperboard" class="size-4 text-primary" />
+          <span class="font-medium text-highlighted">播放设置</span>
+        </div>
+      </template>
+      <div class="flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-highlighted">mpv 播放器</p>
+            <p class="truncate text-xs" :class="mpv?.available ? 'text-muted' : 'text-warning'">
+              {{
+                mpv === null
+                  ? '正在检测…'
+                  : mpv.available
+                    ? mpv.path
+                    : mpv.path
+                      ? `路径不可用：${mpv.path}`
+                      : '未找到 mpv'
+              }}
+            </p>
+          </div>
+          <div class="flex shrink-0 items-center gap-2">
+            <UButton icon="i-lucide-folder-open" size="sm" variant="outline" @click="chooseMpv">
+              选择 mpv
+            </UButton>
+            <UButton
+              v-if="settings?.mpvPath"
+              icon="i-lucide-search"
+              size="sm"
+              color="neutral"
+              variant="ghost"
+              @click="resetMpv"
+            >
+              自动检测
+            </UButton>
+          </div>
+        </div>
+        <p class="text-xs text-muted">
+          视频文件使用 mpv 播放；不支持流式播放（服务器无 Range 或 MP4
+          索引位于文件尾部）时，会先预载到应用缓存目录，完成后自动打开。
+        </p>
+        <p v-if="mpv && !mpv.available" class="text-xs text-muted">
+          尚未安装 mpv：Linux 可通过软件仓库安装，Windows / macOS 可从 mpv.io
+          下载；安装后也可手动指定可执行文件。
+        </p>
       </div>
     </UCard>
 

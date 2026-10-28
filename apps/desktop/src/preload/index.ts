@@ -7,11 +7,14 @@ import type {
   DriveItem,
   DownloadProgress,
   DownloadTask,
+  MediaPreloadProgress,
+  MpvDetection,
   QrLoginState,
   ShareRecord,
   StorageUsage,
   UploadProgress,
-  UploadTask
+  UploadTask,
+  VideoPlayResult
 } from '@123pan/shared-types'
 
 // Custom APIs for renderer
@@ -71,6 +74,17 @@ const api = {
     ipcRenderer.invoke('share:download', link, fileId, name),
   getDownloadLink: (fileId: string): Promise<{ url: string }> =>
     ipcRenderer.invoke('drive:download-link', fileId),
+  playVideo: (fileId: string, name: string): Promise<VideoPlayResult> =>
+    ipcRenderer.invoke('player:play', fileId, name),
+  cancelPreload: (taskId: string): Promise<boolean> =>
+    ipcRenderer.invoke('player:preload-cancel', taskId),
+  detectMpv: (): Promise<MpvDetection> => ipcRenderer.invoke('player:detect-mpv'),
+  chooseMpvPath: (): Promise<string | null> => ipcRenderer.invoke('settings:choose-mpv'),
+  onPreloadProgress: (callback: (progress: MediaPreloadProgress) => void): (() => void) => {
+    const listener = (_event: unknown, progress: MediaPreloadProgress): void => callback(progress)
+    ipcRenderer.on('player:preload-progress', listener)
+    return () => ipcRenderer.removeListener('player:preload-progress', listener)
+  },
   downloadFile: (fileId: string, name: string, savePath?: string): Promise<unknown> =>
     ipcRenderer.invoke('drive:download', fileId, name, savePath),
   copyDownloadLink: (fileId: string): Promise<string> =>

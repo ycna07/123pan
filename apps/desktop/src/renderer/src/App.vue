@@ -2,7 +2,14 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useToast } from '@nuxt/ui/composables'
 import type { DropdownMenuItem } from '@nuxt/ui'
-import type { AuthAccount, AuthStatus, DriveItem, StorageUsage } from '@123pan/shared-types'
+import type {
+  AuthAccount,
+  AuthStatus,
+  DriveItem,
+  MediaPreloadProgress,
+  StorageUsage,
+  VideoStreamBlockReason
+} from '@123pan/shared-types'
 import { formatSize } from '@renderer/utils/format'
 import { useAppColorMode } from '@renderer/utils/theme'
 import FileTable from '@renderer/components/drive/FileTable.vue'
@@ -111,6 +118,37 @@ function updateUploadProgress(progress: { name: string; received: number; total:
   if (percent >= 100) {
     setTimeout(() => activeUploads.value.delete(progress.name), 1500)
   }
+}
+
+const PRELOAD_REASON_TEXT: Record<VideoStreamBlockReason, string> = {
+  'no-range': '服务器不支持分段请求',
+  'moov-at-end': 'MP4 索引位于文件末尾',
+  'probe-failed': '无法探测流式播放支持'
+}
+
+/** 正在预载的视频（taskId -> 状态）；预载完成后由主进程自动拉起 mpv */
+const preloading = ref(new Map<string, { name: string; percent: number }>())
+
+function updatePreloadProgress(progress: MediaPreloadProgress): void {
+  if (progress.status === 'downloading') {
+    const percent =
+      progress.total > 0 ? Math.min(100, (progress.received / progress.total) * 100) : 0
+    preloading.value.set(progress.taskId, { name: progress.name, percent })
+    return
+  }
+  preloading.value.delete(progress.taskId)
+  if (progress.status === 'ready') {
+    toast.add({
+      title: `「${progress.name}」预载完成，正在用 mpv 打开`,
+      icon: 'i-lucide-play'
+    })
+  } else if (progress.status === 'failed') {
+    showError(new Error(progress.error || '预载失败'), `「${progress.name}」预载失败`)
+  }
+}
+
+function cancelPreload(taskId: string): void {
+  void window.api.cancelPreload(taskId)
 }
 
 /** 剪贴板：剪切/复制待粘贴的文件 id 集合 */
@@ -537,6 +575,29 @@ async function handleDownload(item: DriveItem): Promise<void> {
   }
 }
 
+async function handlePlay(item: DriveItem): Promise<void> {
+  try {
+    const result = await window.api.playVideo(item.id, item.name)
+    if (result.mode === 'stream') {
+      toast.add({ title: `正在使用 mpv 播放「${item.name}」`, icon: 'i-lucide-play' })
+    } else if (result.mode === 'cache') {
+      toast.add({ title: `已从预载缓存打开「${item.name}」`, icon: 'i-lucide-play' })
+    } else {
+      if (result.taskId && !preloading.value.has(result.taskId)) {
+        preloading.value.set(result.taskId, { name: item.name, percent: 0 })
+      }
+      const reason = result.reason ? PRELOAD_REASON_TEXT[result.reason] : '该文件不适合直接流式播放'
+      toast.add({
+        title: `「${item.name}」正在预载`,
+        description: `${reason}，预载完成后自动用 mpv 打开`,
+        icon: 'i-lucide-download'
+      })
+    }
+  } catch (error) {
+    showError(error, '启动 mpv 失败')
+  }
+}
+
 const uploadInput = ref<HTMLInputElement | null>(null)
 
 function pickUploads(): void {
@@ -927,6 +988,7 @@ onMounted(async () => {
   window.addEventListener('keydown', onKeydown)
   const removeDownloadProgress = window.api.onDownloadProgress(updateDownloadProgress)
   const removeUploadProgress = window.api.onUploadProgress(updateUploadProgress)
+  const removePreloadProgress = window.api.onPreloadProgress(updatePreloadProgress)
   removeReuseProgress = window.api.onReuseProgress((progress) => {
     reuseProgress.value = progress
   })
@@ -960,6 +1022,7 @@ onMounted(async () => {
   onBeforeUnmount(() => {
     removeDownloadProgress()
     removeUploadProgress()
+    removePreloadProgress()
     removeReuseProgress?.()
     removeUploadUpdated?.()
   })
@@ -1220,7 +1283,10 @@ onBeforeUnmount(() => {
         </header>
 
         <div
-          v-if="activeView === 'files' && activeDownloads.size + activeUploads.size > 0"
+          v-if="
+            activeView === 'files' &&
+            activeDownloads.size + activeUploads.size + preloading.size > 0
+          "
           class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-default bg-elevated/50 px-6 py-1.5 text-xs text-muted"
         >
           <template v-for="[name, percent] in [...activeUploads.entries()]" :key="`u-${name}`">
@@ -1245,6 +1311,25 @@ onBeforeUnmount(() => {
             </div>
             <span class="tabular-nums">{{ Math.round(dl.percent) }}%</span>
           </template>
+          <template v-for="[taskId, pre] in [...preloading.entries()]" :key="`p-${taskId}`">
+            <UIcon name="i-lucide-clapperboard" class="size-3.5 shrink-0" />
+            <span class="max-w-36 truncate">{{ pre.name }}</span>
+            <div class="h-1 w-32 overflow-hidden rounded-full bg-accented">
+              <div
+                class="h-full bg-primary transition-all"
+                :style="{ width: `${Math.max(2, pre.percent)}%` }"
+              />
+            </div>
+            <span class="tabular-nums">预载 {{ Math.round(pre.percent) }}%</span>
+            <UButton
+              icon="i-lucide-x"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              aria-label="取消预载"
+              @click="cancelPreload(taskId)"
+            />
+          </template>
         </div>
 
         <div
@@ -1264,6 +1349,7 @@ onBeforeUnmount(() => {
             @folder-change="handleFolderChange"
             @selection-change="handleSelectionChange"
             @download="handleDownload"
+            @play="handlePlay"
             @copy-link="handleCopyLink"
             @clipboard-operation="handleClipboardOperation"
             @paste="handlePaste"
