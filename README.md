@@ -32,3 +32,16 @@ $ pnpm build:mac
 # For Linux
 $ pnpm build:linux
 ```
+
+## Android
+
+Android 客户端位于 `apps/mobile`（Capacitor + Vue 3 + Kotlin），独立于 Electron 桌面端。
+
+```bash
+# 构建 Debug APK（需要 JDK 21 与 Android SDK 35）
+$ pnpm android:apk
+```
+
+产物：`apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk`
+
+详见 [apps/mobile/README.md](apps/mobile/README.md)。
